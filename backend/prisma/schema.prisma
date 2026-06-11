@@ -1,0 +1,116 @@
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Student {
+  id                  String               @id
+  name                String
+  coins               Int                  @default(0)
+  streak              Int                  @default(0)
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+  devices             Device[]
+  focusSessions       FocusSession[]
+  rewardLedgers       RewardLedger[]
+  notificationLedgers NotificationLedger[]
+}
+
+model Device {
+  id                  String   @id
+  studentId           String
+  student             Student  @relation(fields: [studentId], references: [id])
+  lastSyncLogicalTime Int      @default(0)
+  createdAt           DateTime @default(now())
+}
+
+model Subject {
+  id           String    @id
+  name         String
+  code         String
+  tag          String
+  deleted      Boolean   @default(false)
+  lamport      Int       @default(0)
+  lastDeviceId String    @default("")
+  chapters     Chapter[]
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+}
+
+model Chapter {
+  id           String   @id
+  subjectId    String
+  subject      Subject  @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+  name         String
+  deleted      Boolean  @default(false)
+  lamport      Int      @default(0)
+  lastDeviceId String   @default("")
+  tasks        Task[]
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model Task {
+  id           String   @id
+  chapterId    String
+  chapter      Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+  name         String
+  subtitle     String
+  status       String   @default("NOT_STARTED") // NOT_STARTED, IN_PROGRESS, DONE
+  deleted      Boolean  @default(false)
+  lamport      Int      @default(0)
+  lastDeviceId String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model FocusSession {
+  id            String    @id
+  studentId     String
+  student       Student   @relation(fields: [studentId], references: [id])
+  deviceId      String
+  targetMinutes Int
+  startedAt     DateTime
+  completedAt   DateTime?
+  status        String    @default("running") // running, success, failed
+  failReason    String?   // give_up, app_switch, null
+  deleted       Boolean   @default(false)
+  lamport       Int       @default(0)
+  lastDeviceId  String    @default("")
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model OperationLog {
+  operationId    String   @id
+  deviceId       String
+  studentId      String
+  entityType     String // Subject, Chapter, Task, FocusSession
+  entityId       String
+  operationType  String // CREATE, UPDATE, DELETE
+  payload        String // JSON stringified fields
+  lamportCounter Int
+  createdAt      DateTime @default(now())
+}
+
+model RewardLedger {
+  rewardId  String   @id @default(uuid())
+  sessionId String   @unique
+  studentId String
+  student   Student  @relation(fields: [studentId], references: [id])
+  coins     Int
+  createdAt DateTime @default(now())
+}
+
+model NotificationLedger {
+  notificationId String   @id @default(uuid())
+  sessionId      String   @unique
+  studentId      String
+  student        Student  @relation(fields: [studentId], references: [id])
+  sent           Boolean  @default(true)
+  createdAt      DateTime @default(now())
+}

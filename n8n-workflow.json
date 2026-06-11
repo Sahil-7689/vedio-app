@@ -1,0 +1,154 @@
+{
+  "name": "Alcovia Focus Success Notification Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "focus-success",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [
+        250,
+        300
+      ],
+      "id": "webhook-trigger",
+      "name": "Webhook Trigger"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "// n8n Deduplication Logic using Workflow Static Data\nconst staticData = this.getWorkflowStaticData('global');\nstaticData.processedEvents = staticData.processedEvents || [];\n\nconst eventId = $input.item.json.eventId;\n\nif (staticData.processedEvents.includes(eventId)) {\n  // Event already processed, stop workflow execution for this item\n  return {\n    json: {\n      duplicate: true,\n      message: `Duplicate event detected: ${eventId}`,\n      payload: $input.item.json\n    },\n    pairedItem: $input.item.index\n  };\n} else {\n  // Record eventId as processed\n  staticData.processedEvents.push(eventId);\n  // Keep only the last 1000 events to prevent memory overflow\n  if (staticData.processedEvents.length > 1000) {\n    staticData.processedEvents.shift();\n  }\n  return {\n    json: {\n      duplicate: false,\n      payload: $input.item.json\n    },\n    pairedItem: $input.item.index\n  };\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        300
+      ],
+      "id": "dedup-check",
+      "name": "Deduplicate Check"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "check-dup",
+              "leftValue": "={{ $json.duplicate }}",
+              "rightValue": "={{ false }}",
+              "operator": "equals"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        700,
+        300
+      ],
+      "id": "if-not-duplicate",
+      "name": "If Not Duplicate"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3000/mock-notification",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"title\": \"🎉 Focus Session Complete!\",\n  \"message\": \"Well done! Dr. Julian Sterling completed a 25-minute focus session.\",\n  \"studentId\": \"{{ $json.payload.studentId }}\",\n  \"sessionId\": \"{{ $json.payload.sessionId }}\",\n  \"streak\": {{ $json.payload.streak }},\n  \"coinsAwarded\": {{ $json.payload.coinsAwarded }},\n  \"eventId\": \"{{ $json.payload.eventId }}\"\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.1,
+      "position": [
+        920,
+        280
+      ],
+      "id": "send-mock-notification",
+      "name": "Send Mock Notification"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        920,
+        450
+      ],
+      "id": "ignore-duplicate",
+      "name": "Ignore Duplicate"
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate Check": {
+      "main": [
+        [
+          {
+            "node": "If Not Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Not Duplicate": {
+      "main": [
+        [
+          {
+            "node": "Send Mock Notification",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore Duplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "id": "focus-success-flow",
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
+}
